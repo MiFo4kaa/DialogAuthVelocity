@@ -1,11 +1,13 @@
 package fun.vespera.dialogAuthVelocity;
 
 import com.google.inject.Inject;
+import com.velocitypowered.api.command.CommandMeta;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.slf4j.Logger;
 import org.spongepowered.configurate.ConfigurationNode;
@@ -16,9 +18,11 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-
 @Plugin(id = "dialogauthvelocity", name = "DialogAuthVelocity", version = "1.2", authors = {"MiFo"})
 public class DialogAuthVelocity {
+
+    public static final MinecraftChannelIdentifier LICENSE_CHANNEL =
+            MinecraftChannelIdentifier.create("dialogauth", "license");
 
     private final ProxyServer server;
     private final Logger logger;
@@ -31,18 +35,24 @@ public class DialogAuthVelocity {
         this.server = server;
         this.logger = logger;
         this.dataDirectory = dataDirectory;
-
     }
-
 
     @Subscribe
     public void onProxyInitialization(ProxyInitializeEvent event) {
         loadConfig();
 
-        server.getEventManager().register(this, new LoginListener(this));
-        server.getCommandManager().register("license", new LicenseCommand(this));
+        server.getChannelRegistrar().register(LICENSE_CHANNEL);
 
-        logger.info("VesperaVelocityAuth успешно запущен!");
+        LicenseCommand licenseCommand = new LicenseCommand(this);
+        server.getEventManager().register(this, new LoginListener(this));
+        server.getEventManager().register(this, licenseCommand);
+
+        CommandMeta licenseMeta = server.getCommandManager().metaBuilder("license")
+                .plugin(this)
+                .build();
+        server.getCommandManager().register(licenseMeta, licenseCommand);
+
+        logger.info("DialogAuthVelocity successfully enabled!");
 
         var mm = MiniMessage.miniMessage();
 
@@ -56,17 +66,14 @@ public class DialogAuthVelocity {
         server.getConsoleCommandSource().sendMessage(mm.deserialize("<#BDB6E7>                          __/ |                        "));
         server.getConsoleCommandSource().sendMessage(mm.deserialize("<#BDB6E7>                         |___/      <#64F8A7>ᴠᴇʟᴏᴄɪᴛʏ ᴀᴅᴅᴏɴ"));
         server.getConsoleCommandSource().sendMessage(mm.deserialize(""));
-
     }
 
     private void loadConfig() {
         try {
-            // make plugin folder is there is no plugin folder
             if (!Files.exists(dataDirectory)) {
                 Files.createDirectories(dataDirectory);
             }
 
-            // make config.yml and copy plugins default config
             File configFile = new File(dataDirectory.toFile(), "config.yml");
             if (!configFile.exists()) {
                 try (InputStream in = getClass().getResourceAsStream("/config.yml")) {
