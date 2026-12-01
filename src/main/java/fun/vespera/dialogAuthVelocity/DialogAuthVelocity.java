@@ -13,10 +13,14 @@ import org.slf4j.Logger;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 @Plugin(id = "dialogauthvelocity", name = "DialogAuthVelocity", version = "1.2", authors = {"MiFo"})
 public class DialogAuthVelocity {
@@ -89,9 +93,48 @@ public class DialogAuthVelocity {
                     .path(configFile.toPath())
                     .build();
             config = loader.load();
+
+            if (syncDefaultNodes(config)) {
+                loader.save(config);
+                logger.info("Updated config.yml with new default keys.");
+            }
         } catch (Exception e) {
             logger.error("an error occurred while loading config.yml", e);
         }
+    }
+
+    private boolean syncDefaultNodes(ConfigurationNode target) {
+        try (InputStream defIn = getClass().getResourceAsStream("/config.yml")) {
+            if (defIn == null) return false;
+            ConfigurationNode defaults = YamlConfigurationLoader.builder()
+                    .source(() -> new BufferedReader(new InputStreamReader(defIn, StandardCharsets.UTF_8)))
+                    .build()
+                    .load();
+            return mergeMissingNodes(target, defaults);
+        } catch (Exception e) {
+            logger.warn("Failed to sync default config keys", e);
+            return false;
+        }
+    }
+
+    private boolean mergeMissingNodes(ConfigurationNode target, ConfigurationNode defaults) throws Exception {
+        boolean updated = false;
+        if (defaults.isMap()) {
+            for (Map.Entry<Object, ? extends ConfigurationNode> entry : defaults.childrenMap().entrySet()) {
+                Object key = entry.getKey();
+                ConfigurationNode defChild = entry.getValue();
+                ConfigurationNode targetChild = target.node(key);
+                if (defChild.isMap()) {
+                    if (mergeMissingNodes(targetChild, defChild)) {
+                        updated = true;
+                    }
+                } else if (targetChild.virtual()) {
+                    targetChild.set(defChild.raw());
+                    updated = true;
+                }
+            }
+        }
+        return updated;
     }
 
     public ConfigurationNode getConfig() {
